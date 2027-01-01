@@ -62,6 +62,7 @@ struct ResultRow {
     exact: bool,
     action_ok: bool,
     unexpected_enter: bool,
+    terminal_mark_or_case_only: bool,
     names: usize,
     missed: usize,
     extra: usize,
@@ -122,6 +123,10 @@ fn evaluate(c: Case, t: Transcript) -> ResultRow {
         raw,
         output: score(&c.expected, &p.text),
         exact: p.text == c.expected,
+        terminal_mark_or_case_only: p.text != c.expected
+            && p.text
+                .trim_end_matches(['.', '?', '!'])
+                .eq_ignore_ascii_case(c.expected.trim_end_matches(['.', '?', '!'])),
         action_ok: (p.enter, p.edited, p.undo_previous, p.blocked)
             == (c.enter, c.edited, c.undo_previous, c.blocked),
         unexpected_enter: p.enter && !c.enter,
@@ -156,11 +161,17 @@ fn run() -> Result<bool, String> {
     }
     let path = Path::new(&args[0]);
     use sha2::{Digest, Sha256};
+    if fs::metadata(path).map_err(|_| "missing suite")?.len() > 16_000_000 {
+        return Err("suite too large".into());
+    }
     let bytes = fs::read(path).map_err(|_| "cannot read suite")?;
     let mut digest = Sha256::new();
     digest.update(&bytes);
     let cases: Vec<Case> = serde_json::from_slice(&bytes)
         .map_err(|e| format!("invalid suite at line {}", e.line()))?;
+    if cases.len() > 10000 {
+        return Err("too many cases".into());
+    }
     if cases.is_empty() {
         return Err("empty suite".into());
     }
@@ -174,6 +185,14 @@ fn run() -> Result<bool, String> {
     let mut ids = HashSet::new();
     let mut rows = vec![];
     for c in cases {
+        if c.expected.len() > 8192
+            || c.spoken.len() > 8192
+            || c.names.len() > 128
+            || c.names.iter().any(|s| s.len() > 256 || mentions(s, s) == 0)
+            || c.names.iter().collect::<HashSet<_>>().len() != c.names.len()
+        {
+            return Err("invalid reference or names".into());
+        }
         if [&c.id, &c.group].iter().any(|s| {
             s.is_empty()
                 || s.len() > 64

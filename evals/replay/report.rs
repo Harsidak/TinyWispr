@@ -35,7 +35,7 @@ pub fn summarize(rows: &[&ResultRow]) -> Summary {
     let mut audio = 0u64;
     let mut decode = 0u64;
     for r in rows {
-        if r.raw.words > 0 {
+        if r.duration_ms.is_some() && r.raw.words > 0 {
             raw.add(r.raw)
         }
         if r.output.words > 0 {
