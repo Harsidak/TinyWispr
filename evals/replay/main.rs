@@ -1,4 +1,5 @@
 #![allow(dead_code, unused_imports)]
+mod audio;
 #[path = "../../src/commands.rs"]
 mod commands;
 #[path = "../../src/dictionary.rs"]
@@ -28,6 +29,8 @@ use std::{collections::HashSet, fs, path::Path, time::Instant};
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Case {
+    #[serde(default)]
+    wav: Option<String>,
     id: String,
     group: String,
     spoken: String,
@@ -47,6 +50,9 @@ struct Case {
 }
 #[derive(Serialize, Deserialize)]
 struct ResultRow {
+    duration_ms: Option<u64>,
+    finish_us: Option<u64>,
+    decode_us: Option<u64>,
     id: String,
     group: String,
     raw: Score,
@@ -106,6 +112,9 @@ fn evaluate(c: Case, t: Transcript) -> ResultRow {
     let mut p = commands::with_preview(t, None);
     p.resolve();
     let mut row = ResultRow {
+        duration_ms: None,
+        finish_us: None,
+        decode_us: None,
         id: c.id,
         group: c.group,
         raw,
@@ -129,8 +138,8 @@ fn evaluate(c: Case, t: Transcript) -> ResultRow {
 }
 fn run() -> Result<bool, String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if args.len() != 1 {
-        return Err("usage: TinyWispr-Eval SUITE.json".into());
+    if !(1..=2).contains(&args.len()) {
+        return Err("usage: TinyWispr-Eval SUITE.json [MODEL_DIR]".into());
     }
     let path = Path::new(&args[0]);
     let cases: Vec<Case> =
@@ -139,6 +148,13 @@ fn run() -> Result<bool, String> {
     if cases.is_empty() {
         return Err("empty suite".into());
     }
+    let model = if cases.iter().any(|c| c.wav.is_some()) {
+        Some(engine::Tiny::load(Path::new(
+            args.get(1).ok_or("provide a local model directory")?,
+        ))?)
+    } else {
+        None
+    };
     let mut ids = HashSet::new();
     let mut rows = vec![];
     for c in cases {
@@ -152,8 +168,26 @@ fn run() -> Result<bool, String> {
         {
             return Err("invalid ID, group or duplicate case".into());
         }
-        let t = fixture(&c)?;
-        rows.push(evaluate(c, t));
+        if let Some(file) = &c.wav {
+            if !c.segments.is_empty() {
+                return Err("WAV and segments cannot be combined".into());
+            }
+            let sample = audio::decode(
+                model.as_ref().unwrap(),
+                path.parent()
+                    .filter(|p| !p.as_os_str().is_empty())
+                    .unwrap_or(Path::new(".")),
+                file,
+            )?;
+            let mut row = evaluate(c, sample.transcript);
+            row.duration_ms = Some(sample.duration_ms);
+            row.finish_us = Some(sample.finish_us);
+            row.decode_us = Some(sample.decode_us);
+            rows.push(row);
+        } else {
+            let t = fixture(&c)?;
+            rows.push(evaluate(c, t));
+        }
     }
     println!("{}", serde_json::to_string_pretty(&rows).unwrap());
     Ok(rows.iter().all(|r| r.exact && r.action_ok))
