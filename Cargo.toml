@@ -34,3 +34,8 @@ opt-level=3
 [[bin]]
 name = "TinyWispr-Trial"
 path = "evals/trial/main.rs"
+
+[[bin]]
+name = "TinyWispr-Eval"
+path = "evals/replay/main.rs"
+test = false
