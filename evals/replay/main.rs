@@ -2,6 +2,7 @@
 mod audio;
 #[path = "../../src/commands.rs"]
 mod commands;
+mod compare;
 #[path = "../../src/dictionary.rs"]
 mod dictionary;
 #[path = "../../src/engine.rs"]
@@ -139,6 +140,17 @@ fn evaluate(c: Case, t: Transcript) -> ResultRow {
 }
 fn run() -> Result<bool, String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.first().is_some_and(|a| a == "compare") {
+        if args.len() != 3 {
+            return Err("usage: TinyWispr-Eval compare BEFORE.json AFTER.json".into());
+        }
+        let d = compare::compare(
+            &compare::read(Path::new(&args[1]))?,
+            &compare::read(Path::new(&args[2]))?,
+        )?;
+        println!("{}", serde_json::to_string_pretty(&d).unwrap());
+        return Ok(d.clean());
+    }
     if !(1..=2).contains(&args.len()) {
         return Err("usage: TinyWispr-Eval SUITE.json [MODEL_DIR]".into());
     }
