@@ -37,4 +37,4 @@ The **Rust** engine handles speech, pauses and insertion. The **Tauri** tray let
 
 **203 ms** median release-to-text delay · **16.5%** final word error rate · **30/30** insertions in a personal prototype trial. Whispered speech had a **42.9%** error rate. [See the full comparison and limitations](evals/README.md).
 
-[Commands and privacy](docs/usage.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [Third-party notices](licenses/NOTICE.md)
+[Commands and privacy](docs/usage.md) · [Architecture](docs/architecture.md) · [Contributing](CONTRIBUTING.md) · [MIT license](LICENSE) · [Third-party notices](licenses/NOTICE.md)
