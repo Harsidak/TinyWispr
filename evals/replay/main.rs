@@ -8,6 +8,7 @@ mod dictionary;
 mod engine;
 #[path = "../../src/personal.rs"]
 mod personal;
+mod report;
 mod score;
 #[path = "../../src/smart.rs"]
 mod smart;
@@ -142,9 +143,12 @@ fn run() -> Result<bool, String> {
         return Err("usage: TinyWispr-Eval SUITE.json [MODEL_DIR]".into());
     }
     let path = Path::new(&args[0]);
-    let cases: Vec<Case> =
-        serde_json::from_slice(&fs::read(path).map_err(|_| "cannot read suite")?)
-            .map_err(|e| format!("invalid suite at line {}", e.line()))?;
+    use sha2::{Digest, Sha256};
+    let bytes = fs::read(path).map_err(|_| "cannot read suite")?;
+    let mut digest = Sha256::new();
+    digest.update(&bytes);
+    let cases: Vec<Case> = serde_json::from_slice(&bytes)
+        .map_err(|e| format!("invalid suite at line {}", e.line()))?;
     if cases.is_empty() {
         return Err("empty suite".into());
     }
@@ -179,6 +183,7 @@ fn run() -> Result<bool, String> {
                     .unwrap_or(Path::new(".")),
                 file,
             )?;
+            digest.update(sample.digest.as_bytes());
             let mut row = evaluate(c, sample.transcript);
             row.duration_ms = Some(sample.duration_ms);
             row.finish_us = Some(sample.finish_us);
@@ -189,8 +194,10 @@ fn run() -> Result<bool, String> {
             rows.push(evaluate(c, t));
         }
     }
-    println!("{}", serde_json::to_string_pretty(&rows).unwrap());
-    Ok(rows.iter().all(|r| r.exact && r.action_ok))
+    let pass = rows.iter().all(|r| r.exact && r.action_ok);
+    let report = report::report(rows, format!("{:x}", digest.finalize()))?;
+    println!("{}", serde_json::to_string_pretty(&report).unwrap());
+    Ok(pass)
 }
 fn main() {
     match run() {
