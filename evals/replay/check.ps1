@@ -40,3 +40,6 @@ try {
     }
     Remove-Item -LiteralPath $folder.FullName
 }
+# The last negative probe intentionally returns 1. Report success only after
+# all assertions and cleanup have completed without throwing.
+exit 0
