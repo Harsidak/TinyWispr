@@ -1,0 +1,35 @@
+{
+  "corrections": [
+    {
+      "write": "OrbitDesk",
+      "mode": "always",
+      "guess": [],
+      "seen": [
+        "orbit desk"
+      ]
+    },
+    {
+      "write": "Redwood",
+      "mode": "context",
+      "near": [
+        "project",
+        "repository"
+      ],
+      "guess": [
+        "red wood"
+      ],
+      "seen": []
+    },
+    {
+      "write": "TinyWispr",
+      "mode": "always",
+      "guess": [
+        "tiny wispr"
+      ],
+      "seen": [
+        "tiny whisper"
+      ]
+    }
+  ],
+  "known_words": {}
+}

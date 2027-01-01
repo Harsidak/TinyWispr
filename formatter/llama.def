@@ -1,0 +1,18 @@
+LIBRARY llama.dll
+EXPORTS
+llama_backend_init
+llama_backend_free
+llama_log_set
+llama_model_default_params
+llama_context_default_params
+llama_init_from_model
+llama_model_load_from_file
+llama_get_memory
+llama_memory_seq_rm
+llama_tokenize
+llama_decode
+llama_batch_get_one
+llama_get_logits_ith
+llama_model_get_vocab
+llama_free
+llama_model_free

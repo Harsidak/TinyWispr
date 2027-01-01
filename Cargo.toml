@@ -1,0 +1,36 @@
+[package]
+name = "TinyWispr"
+edition = "2024"
+version = "0.7.0"
+
+[build-dependencies]
+tauri-build = "2"
+[dependencies]
+tauri = {version="2",features=["tray-icon","custom-protocol"]}
+serde = {version="1",features=["derive"]}
+winreg="0.55"
+serde_json = '1'
+tinyasr = { path = "vendor/tinyasr" }
+hound = "3.5.1"
+sha2 = "0.10"
+cpal = "=0.15.3"
+
+windows = { version = "=0.54.0", features = ["Win32_Globalization","Win32_Media_Audio_Endpoints","Win32_System_Com","Win32_UI_Accessibility","Win32_UI_WindowsAndMessaging","Win32_UI_Input_KeyboardAndMouse","Win32_Graphics_Gdi","Win32_System_LibraryLoader","Win32_System_DataExchange","Win32_System_Memory","Win32_Security_Cryptography","Win32_System_Threading","Win32_System_RemoteDesktop"] }
+
+
+
+[features]
+selftest=[]
+
+
+
+[profile.release]
+opt-level=1
+[profile.release.package.tinyasr]
+opt-level=3
+[profile.release.package.TinyWispr]
+opt-level=3
+
+[[bin]]
+name = "TinyWispr-Trial"
+path = "evals/trial/main.rs"

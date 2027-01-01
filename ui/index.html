@@ -1,0 +1,22 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>TinyWispr</title><link rel="stylesheet" href="style.css"><script defer src="app.js"></script></head>
+<body><aside><div class="logo"><img src="mark.png" width="34">TinyWispr</div>
+<nav><button data-page="settings"><svg><path d="M3 7h6m4 0h8M3 17h11m4 0h3"/><circle cx="11" cy="7" r="2.5"/><circle cx="16" cy="17" r="2.5"/></svg>Settings</button>
+<button data-page="history"><svg><path d="M3 10a9 9 0 1 1 1 7M3 5v5h5m4-3v6l4 2"/></svg>History</button>
+<button data-page="words"><svg><path d="M5 19V5q0-2 2-2h12v14H7a2 2 0 0 0 0 4h12M9 8h6M9 12h4"/></svg>Words & snippets</button>
+<button data-page="guide"><svg><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3q-1 0-1 2m0 3v.2"/></svg>How to dictate</button></nav>
+<footer><strong><i></i><span id="state">Starting…</span></strong><small>English · Fully offline</small></footer></aside>
+<main><section id="settings"><h1>Settings</h1><p>Choose how you start dictation and which microphone to use.</p>
+<div class="tip"><div class="keys" id="shortcut"></div><div><b>Hold to dictate</b><br>Release to paste. Double-tap for hands-free, then tap to stop.</div></div>
+<div class="card"><div class="row"><div><b>Global shortcut</b><small>Works across apps</small></div><div><select aria-label="Modifiers" id="mods"></select> <select aria-label="Key" id="key"></select></div></div>
+<div class="row"><div><b>Microphone</b><small>Input device</small></div><div><select id="mic" aria-label="Microphone"></select> <button id="refresh" title="Refresh microphones" aria-label="Refresh microphones">↻</button></div></div>
+<label class="row"><div><b>Start with Windows</b><small>Open silently in the tray when you sign in</small></div><input id="startup" type="checkbox" role="switch"></label></div>
+<p id="warning"></p><div class="end"><small>Closing this window keeps TinyWispr in the tray.</small><button class="primary" id="save" disabled>Save changes</button></div></section>
+<section hidden id="history"><div class="end"><h1>History</h1><button id="clear">Clear history</button></div><p id="summary"></p><div id="entries"></div></section>
+<section hidden id="words"><h1>Words & snippets</h1><p>Use one line per entry. Add alternate pronunciations with | or expand a phrase with =&gt;.</p>
+<textarea id="rules" aria-label="Personal vocabulary and snippets" spellcheck="false"></textarea>
+<div class="end"><div><button id="dictionary">Open dictionary</button> <button id="reload">Reload JSON</button></div><button class="primary" id="saveWords">Save words</button></div></section>
+<section hidden id="guide"><h1>How to dictate</h1><p>Click a text field. Hold your shortcut while speaking, then release to paste. Press Esc to cancel. For hands-free dictation, double-tap your shortcut and tap once more to finish.</p>
+<h2>Spoken commands</h2><p>Pause, say the command by itself, then pause again.</p>
+<div class="card"><div class="row"><b>New line</b>Start the next line</div><div class="row"><b>New paragraph</b>Leave a blank line</div><div class="row"><b>Bullet point</b>Start a list item</div><div class="row"><b>Scratch that / Undo that</b>Remove the last dictation or segment</div><div class="row"><b>Press enter</b>Send the Enter key</div></div>
+<p>If a paste fails, open History to copy the text. Right-click the tray icon to quit.</p></section></main>
+<dialog id="modal"><h2 id="question"></h2><textarea id="edit" aria-label="Corrected dictation"></textarea><label id="learnBox" hidden><input type="checkbox" id="learn"> <span id="pair"></span></label><div class="end"><button id="cancel">Cancel</button><button class="primary" id="confirm">Save</button></div></dialog><div id="toast" role="status" hidden></div></body></html>
