@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>TinyWispr · Evaluation lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f9;color:#162638;font:15px/1.5 "Segoe UI",sans-serif}
+header{background:#14263b;color:white}main,.wrap{max-width:1220px;margin:auto;padding:24px 4%}.line,.brand,.actions,nav{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.line{justify-content:space-between}.brand{font-size:20px;font-weight:650;letter-spacing:-.5px}.brand small{color:#b6c5d7;font-weight:400;border-left:1px solid #516379;padding-left:12px}svg{width:34px;height:34px}
+h1,h2,p{margin:0}h1{font-size:clamp(27px,4vw,38px);letter-spacing:-1.2px;font-weight:640}h2{font-size:18px;letter-spacing:-.35px}p,small{color:#566980}.chip,.state{background:#dbf6eb;color:#00644c;border-radius:6px;padding:4px 9px;font-size:13px;font-weight:600}.chip{background:#224558;color:#9df6d5}.bad,#message{color:#a13927;background:#fff0e7}.actions button{background:#19344f;color:white;border-color:#19344f}
+button,input,select{border:1px solid #cdd6df;border-radius:8px;padding:10px 14px;color:inherit;background:white;font:inherit}button{cursor:pointer;font-weight:550}button:hover{border-color:#178a7c}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #4aa8ff}
+nav{margin:20px 0 16px}nav button[aria-pressed=true]{background:#dcf3ef;color:#005f51;border-color:#49a997}
+section,article{background:white;border-radius:14px;border:1px solid #dfe6ed;padding:20px}section{margin:16px 0}.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}article strong{font-size:31px;display:block;font-weight:640;letter-spacing:-1px}article small{display:block}article:first-child{background:#17384a;color:white}article:first-child small{color:#c8e3ea}
+#bars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 32px;margin-top:14px}#bars button{display:grid;grid-template-columns:minmax(95px,1fr) 2fr 62px;align-items:center;gap:10px;text-align:left;border-color:transparent;padding:6px}#bars button:hover{background:#f1f7f8}#bars button span{overflow:hidden;text-overflow:ellipsis}#bars button span:last-child{text-align:right}
+.track{background:#f3c2ab;height:10px;border-radius:12px;overflow:hidden}.track b{display:block;background:#118774;height:100%}table{width:100%;border-collapse:collapse;font-size:14px;white-space:nowrap}td,th{padding:11px;border-bottom:1px solid #e6ebf0;text-align:left}th{color:#52657a;font-weight:550;background:#f7f9fb;position:sticky;top:0}#list{overflow:auto;max-height:450px;margin:15px 0}#message{padding:10px}#message:empty{display:none}#delta{color:#005c58}#notes{margin-top:14px}#hint{margin:16px 0}#filter{width:165px}.controls{margin:12px 0}.mono,td:first-child{font-family:Consolas,monospace;font-size:14px}footer{color:#586578;margin:25px 0;font-size:13px}
+@media(max-width:820px){.cards,#bars{grid-template-columns:1fr 1fr}#bars{grid-template-columns:1fr}section,article{padding:14px}}
+@media(max-width:500px){.cards{grid-template-columns:1fr}input,select{max-width:100%}.brand small{display:none}}
+</style>
+<header><div class="wrap line"><div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path stroke="#70ecc6" stroke-width="3.5" stroke-linecap="round" d="M3 15v6m7-12v18m8-24v30m8-23v16m7-11v6"/></svg>TinyWispr <small>Evaluation lab</small></div><span class="chip">● &nbsp; Offline · local files only</span></div></header>
+<main>
+<div class="line"><div><h1>Run overview</h1><p id="sub">Open a local JSON report to start.</p></div>
+<div class="actions"><button id="open">Open reports</button><button id="baseline">Compare baseline</button><input hidden type="file" id="files" multiple accept=".json"><input hidden type="file" id="base" accept=".json"></div></div>
+<nav id="tabs" aria-label="Reports"></nav>
+<p id="message" role="alert"></p>
+<p id="hint">Drop a report from TinyWispr-Eval here. Files stay on this device.</p>
+<div id="pane" hidden>
+<div id="cards" class="cards"></div>
+<section><div class="line"><h2>Pass rate by group</h2><small>Choose a bar to filter the cases</small></div><div id="bars"></div><p id="notes"></p><p id="delta" aria-live="polite"></p></section>
+<section><div class="line"><h2>Case explorer</h2><span id="count"></span></div>
+<div class="actions controls"><input id="filter" placeholder="Search ID or group" aria-label="Search cases"><select id="group" aria-label="Group"></select><select id="result" aria-label="Outcome"><option value="all">All results</option><option value="fail">Failures</option><option value="pass">Passed</option><option value="regressed">Regressions</option><option value="fixed">Fixed</option></select><button id="reset">Reset</button></div>
+<div id="list"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+<small id="identity" class="mono"></small></section></div>
+<footer>Only selected report data is displayed. Timing excludes microphone capture and screen repaint. Never share reports containing private IDs.</footer>
+</main>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), runs=[], num=v=>Number.isFinite(v)?v.toFixed(1):'—';
+const node=(tag,text,parent,cls)=>{const n=document.createElement(tag);if(text!==null)n.textContent=text;if(cls)n.className=cls;parent.append(n);return n};
+const ok=r=>r.passed??(r.exact&&r.action_ok), pct=(n,d)=>d?num(n*100/d)+'%':'—';
+let current, reference=new Map();
+function validate(d){
+ const native=d.schema==='windows-1';
+ if(!Array.isArray(d.cases)||!d.cases.length||d.cases.length>10000||(!native&&(d.schema!==1||!d.overall||!/^[a-f0-9]{64}$/.test(d.suite_sha256))))throw Error('Choose a replay or Windows report, not a suite manifest.');
+ const seen=new Set();
+ for(const r of d.cases){
+ if(![r.id,r.group].every(s=>typeof s==='string'&&/^[a-z0-9_-]{1,64}$/i.test(s))||seen.has(r.id))throw Error('Invalid or duplicate case ID.');
+ seen.add(r.id);
+ const flags=native?[r.passed,r.clipboard_ok,r.guard_ok,r.document_ok]:[r.exact,r.action_ok,r.unexpected_enter];
+ if(!native&&(!d.overall.output||!/^([a-f0-9]{64})$/.test(d.executable_sha256)||d.overall.attempts!==d.cases.length))throw Error('Incomplete report summary.');
+ if(!flags.every(x=>typeof x==='boolean')||(!native&&(!r.output||'passed' in r)))throw Error('Incomplete report.');
+ }
+ return d
+}
+function problem(r){
+ if(current.schema==='windows-1')return [!r.document_ok&&'Document',!r.guard_ok&&'Guard',!r.clipboard_ok&&'Clipboard'].filter(Boolean).join(', ')||'—';
+ return [r.unexpected_enter&&'Unexpected Enter',!r.action_ok&&'Action',r.missed&&'Name missed',r.extra&&'Extra name',!r.exact&&(r.terminal_mark_or_case_only?'Case / ending':'Text')].filter(Boolean).join(', ')||'—'
+}
+function change(r){const old=reference.get(r.id);return !old?'—':ok(old)===ok(r)?'Unchanged':ok(r)?'Fixed':'Regressed'}
+function table(){
+ const q=$('filter').value.trim().toLowerCase(), g=$('group').value, result=$('result').value;
+ const rows=current.cases.filter(r=>(r.id+' '+r.group).toLowerCase().includes(q)&&(!g||g===r.group)&&(result==='all'||result===(ok(r)?'pass':'fail')||result===change(r).toLowerCase()));
+ $('count').textContent=rows.length+' / '+current.cases.length+' cases';
+ const win=current.schema==='windows-1';
+ $('head').replaceChildren();const top=node('tr',null,$('head'));
+ for(const h of ['Case','Group','Result','Issue',win?'Document':'Word edits',win?'Probe ms':'Finish ms','Change'])node('th',h,top);
+ $('body').replaceChildren();
+ for(const r of rows){
+ const tr=node('tr',null,$('body'));node('td',r.id,tr);node('td',r.group,tr);
+ node('span',ok(r)?'Pass':'Fail',node('td',null,tr),'state'+(ok(r)?'':' bad'));
+ node('td',problem(r),tr);
+ node('td',win?(r.document_ok?'Exact':'Mismatch'):r.output.insertions+r.output.deletions+r.output.substitutions,tr);
+ const t=win?r.elapsed_us:r.finish_us;
+ node('td',t==null?'—':num(t/1000),tr);node('td',change(r),tr)
+ }
+ if(!rows.length)node('td','No matching cases',node('tr',null,$('body')));
+}
+function reset(){ $('filter').value='';$('group').value='';$('result').value='all'; table() }
+function display(i){
+ current=runs[i].data;reference.clear();$('delta').textContent='';$('message').textContent='';$('hint').hidden=true;$('pane').hidden=false;
+ const win=current.schema==='windows-1', rows=current.cases,o=current.overall;
+ $('tabs').replaceChildren();runs.forEach(({label},k)=>{const b=node('button',label,$('tabs'));b.setAttribute('aria-pressed',k===i);b.onclick=()=>display(k)});
+ $('sub').textContent=win?'Windows delivery · native controls':o.wav_count?'Speech replay · local WAVs':'Text replay · simulated speech boundaries';
+ $('cards').replaceChildren();
+ function card(label,value,note){const a=node('article',null,$('cards'));node('small',label,a);node('strong',value,a);node('small',note,a)}
+ const n=rows.filter(ok).length;card('Exact passes',pct(n,rows.length),n+' of '+rows.length+' cases');
+ if(win){
+ for(const [label,key,note] of [['Document','document_ok','Expected field state'],['Guards','guard_ok','Expected allow or refuse'],['Clipboard','clipboard_ok','Sequence unchanged']])card(label,pct(rows.filter(r=>r[key]).length,rows.length),note)
+ }else{
+ card('Final word error',pct(o.output.substitutions+o.output.deletions+o.output.insertions,o.output.words),o.output.words+' reference words');
+ card('Name recall',pct(o.names-o.missed,o.names),o.missed+' missed · '+o.extra+' extra');
+ card('Action errors',o.action_errors,o.unexpected_enters+' unintended Enter')
+ }
+ $('identity').textContent=win?'Windows probe · schema 1':'Suite '+current.suite_sha256.slice(0,12)+'  /  Build '+current.executable_sha256.slice(0,12);
+ $('notes').textContent=win?'Probe duration includes insertion or refusal and field readback. A clipboard sequence change is flagged even if another program caused it.':o.wav_count?'Raw WER '+(o.raw_wer_percent==null?'—':num(o.raw_wer_percent)+'%')+' · Decoder finish p50 / p95 '+num(o.finish_p50_us/1000)+' / '+num(o.finish_p95_us/1000)+' ms · '+o.wav_count+' audio cases':'Text cases test rules and action planning. They do not measure microphone accuracy.';
+ const groups=new Map();for(const r of rows){const a=groups.get(r.group)||[0,0];if(ok(r))a[0]++;a[1]++;groups.set(r.group,a)}
+ $('bars').replaceChildren();$('group').replaceChildren(new Option('All groups',''));
+ for(const [name,[p,total]] of [...groups].sort((a,b)=>a[1][0]/a[1][1]-b[1][0]/b[1][1])){
+ $('group').add(new Option(name,name));const b=node('button',null,$('bars'));node('span',name,b);node('b',null,node('span',null,b,'track')).style.width=(100*p/total)+'%';node('span',p+'/'+total,b);
+ b.onclick=()=>{reset();$('group').value=name;table()}
+ }
+ reset();
+}
+function compare(d){
+ reference.clear();$('delta').textContent='';if(current)reset();
+ if(!current||d.schema!==current.schema||d.suite_sha256!==current.suite_sha256||d.cases.length!==current.cases.length)throw Error('Choose a baseline for this same suite.');
+ const m=new Map(d.cases.map(r=>[r.id,r]));
+ if(current.cases.some(r=>m.get(r.id)?.group!==r.group||m.get(r.id).duration_ms!==r.duration_ms))throw Error('Baseline cases do not match.');
+ reference=m;const count=k=>current.cases.filter(r=>change(r)===k).length;
+ $('delta').textContent='Compared with baseline · '+count('Fixed')+' fixed · '+count('Regressed')+' regressed · exact passes only';reset()
+}
+async function loadFiles(files,baseline=false){
+ $('message').textContent='';
+ if(baseline&&current){reference.clear();$('delta').textContent='';reset()}
+ try{for(const file of files){
+ if(file.size>20000000)throw Error('Report exceeds 20 MB.');
+ const d=validate(JSON.parse(await file.text()));
+ if(baseline)compare(d);else{runs.push({label:file.name.replace(/\.json$/i,''),data:d});display(runs.length-1)}
+ }}catch(e){$('message').textContent=e instanceof SyntaxError?'Invalid JSON file.':e.message}
+}
+$('open').onclick=()=>$('files').click();$('baseline').onclick=()=>{if(!current){$('message').textContent='Open the current report first.';return} $('base').click()};
+for(const id of ['files','base'])$(id).onchange=async e=>{await loadFiles(e.target.files,id==='base');e.target.value=''};
+for(const id of ['filter','group','result'])$(id).oninput=()=>{if(current)table()};
+$('reset').onclick=reset;document.ondragover=e=>e.preventDefault();document.ondrop=e=>{e.preventDefault();loadFiles(e.dataTransfer.files)};
+const bundle='__REPORTS__';
+if(!bundle.startsWith('__')){
+ for(const item of JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(bundle),c=>c.charCodeAt(0))))){validate(item.data);runs.push(item)}
+ if(runs.length)display(0)
+}
+</script></html>

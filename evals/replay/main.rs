@@ -13,6 +13,7 @@ mod report;
 mod score;
 #[path = "../../src/smart.rs"]
 mod smart;
+mod windows_lab;
 // No access to the user's encrypted vocabulary or history in the harness.
 mod history {
     pub fn protect(_: &[u8], _: bool) -> Option<Vec<u8>> {
@@ -145,6 +146,12 @@ fn evaluate(c: Case, t: Transcript) -> ResultRow {
 }
 fn run() -> Result<bool, String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 1 && args[0] == "notepad" {
+        return windows_lab::notepad();
+    }
+    if args.len() == 1 && args[0] == "windows" {
+        return windows_lab::run();
+    }
     if args.first().is_some_and(|a| a == "compare") {
         if args.len() != 3 {
             return Err("usage: TinyWispr-Eval compare BEFORE.json AFTER.json".into());
