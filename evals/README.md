@@ -1,5 +1,7 @@
 # Voice trial
 
+[Run offline replay and regression checks](replay/README.md) · [Competitive research](../docs/competitive-research.md) · [Product priorities](../docs/product-opportunities.md)
+
 Run **TinyWispr Voice Trial** from Start. Hold the displayed key for **one** sentence, wait for Listening, speak, release immediately and press Enter. Accept recognition mistakes, including blank output. Use Retry only for a misread. The trial saves scores after each accepted line. It does not write audio, recognized text or ordinary dictation history.
 
 ## Personal prototype results

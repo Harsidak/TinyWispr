@@ -29,6 +29,9 @@ jobs:
         run: cargo test --locked --release --bin TinyWispr -- --test-threads=1
       - name: Build desktop and voice trial
         run: cargo build --locked --release --bins
+      - name: Check offline dictation fixtures
+        shell: pwsh
+        run: ./evals/replay/check.ps1
       - name: Package and check the installer
         shell: pwsh
         run: |
