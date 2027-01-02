@@ -210,9 +210,20 @@ def predict(mode,tiny,gemma,wav):
     return gemma.infer(wav=wav)
 
 def summarize(records):
+    records=list(records)
+    for r in records:
+        if any(type(r[k]) is not int or r[k] < 0 for k in ('words','errors','names','missed','extra')):
+            raise ValueError('Invalid score count')
+        if r['missed'] > r['names'] or r['names'] > r['words']:
+            raise ValueError('Invalid name count')
+        if any(not math.isfinite(r[k]) or r[k] < 0 for k in ('ms','cpu_ms','duration_ms')) or not r['duration_ms']:
+            raise ValueError('Invalid timing')
     speech=[r for r in records if r['words']]
     timings=sorted(r['ms'] for r in speech)
     sums={k:sum(r[k] for r in speech) for k in ('words','errors','names','missed','extra','exact','empty')}
+    sums['silence_words']=sum(r['errors'] for r in records if not r['words'])
+    if not speech:
+        return dict(sums,n=0,wer=None,median=None,p95=None,cpu_ms=None,rtf=None)
     sums.update(n=len(speech), wer=100*sums['errors']/sums['words'],
                 median=statistics.median(timings), p95=timings[math.ceil(.95*len(timings))-1],
                 cpu_ms=sum(r['cpu_ms'] for r in speech)/len(speech),

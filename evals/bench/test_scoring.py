@@ -211,11 +211,20 @@ class Summary(unittest.TestCase):
         rows = [record(1, 0, ms) for ms in (5, 1, 4, 2, 3)]
         self.assertEqual(b.summarize(rows)['median'], 3)
 
-    def test_only_silence_is_reported_as_error(self):
-        # Known weakness (see docs): summarize has no guard for zero speech
-        # lines and raises instead of returning an explicit empty result.
-        with self.assertRaises(Exception):
-            b.summarize([record(0, 0, 5)])
+    def test_no_speech_has_no_rate(self):
+        for rows, noise in [([], 0), ([record(0, 3, 5)], 3)]:
+            s = b.summarize(rows)
+            self.assertEqual((s['n'], s['words'], s['silence_words']), (0, 0, noise))
+            for key in ('wer', 'median', 'p95', 'cpu_ms', 'rtf'):
+                self.assertIsNone(s[key])
+
+    def test_reject_injected_metric_failures(self):
+        for key, value in [('words', -1), ('errors', -1), ('errors', 1.5),
+                           ('ms', math.nan), ('cpu_ms', math.inf), ('duration_ms', 0),
+                           ('missed', 1), ('names', 2)]:
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                b.summarize([{**record(1, 0, 10), key: value}])
+        self.assertEqual(b.summarize([record(1, 3, 10)])['wer'], 300.0)
 
 
 if __name__ == '__main__':

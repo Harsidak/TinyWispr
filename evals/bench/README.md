@@ -40,3 +40,9 @@ Add `--smoke` to the benchmark for an abbreviated functionality check. Partial r
 - Word errors use edit distance on lowercased words, keeping internal hyphens. Punctuation and case matter for exact text. Names are case-sensitive monitored tokens. WER and latency summaries exclude the silence control. A failed worker stops the run. Review unfinished data rather than comparing different case sets.
 - Only IDs, hashes, voice identifiers, counters and per-case metrics are written to the local result file. Keep reports private. Repeated runs are useful for timing sensitivity. They do not increase the number of independent speakers.
 - To compare rotated passes, append --repeat path/to/second/benchmark.json --repeat path/to/third/benchmark.json to the dashboard command. Open Run order and variability to inspect each pass. The headline p95 is the median of individual pass p95 values.
+
+## Scoring contract v1
+
+Run `python -B -m unittest discover -s evals/bench` and `cargo test --offline --locked --release --test replay_score`. Windows replay checks exercise both. Python uses Unicode lowercase and keeps single internal hyphens. Rust replay compares ASCII case-insensitively and keeps runs of internal hyphens. Both split apostrophes and underscores and preserve numeric spelling. Keep these historical policies separate when comparing scores. Name matching is case-sensitive. Python counts exact name tokens. Rust replay counts named spans. Exact text preserves punctuation.
+
+Pool edits over reference words. Speech-only summaries exclude silence insertions and retain them separately as silence_words. With no speech, the denominator is zero and rates, latency and CPU summaries are null. Never interpret these as perfect recognition. Empty speech predictions remain failures. Reject negative counts, impossible name counts, zero durations and invalid timing samples. A new scorer digest means a new live trial directory. Preserve prior reports.

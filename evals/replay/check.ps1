@@ -1,6 +1,10 @@
 # Run from the repository root in PowerShell 7 after building the release binary.
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+python -B -m unittest discover -s evals/bench -p 'test_*.py'
+if ($LASTEXITCODE) { throw 'Offline scoring audit failed' }
+cargo test --offline --locked --release --test replay_score
+if ($LASTEXITCODE) { throw 'Rust replay scoring audit failed' }
 $exe = Resolve-Path 'target/release/TinyWispr-Eval.exe'
 $folder = New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString()))
 function Invoke-EvalCheck([int]$Expected, [string[]]$Arguments) {
