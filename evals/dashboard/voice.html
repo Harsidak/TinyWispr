@@ -20,6 +20,8 @@ const now=series.at(-1), prev=series.at(-2), ready=now.n===60, flag=now.alignmen
 get('voiceProgress').textContent=now.n+' / 60 saved';
 get('vHint').textContent=ready?'Completed · release to editor timing':'In progress · comparison appears after all 60 sentences are saved. Refresh to see newly saved scores.';
 if(!ready)get('vHint').textContent='Partial run. Refresh for newly saved scores. Counts and rates are provisional.';
+if(now.verifiedIds===true)put(get('vChanges'),'p',now.n+' prompt IDs verified · '+now.reviewed+' mismatches manually counted.');
+if(now.verifiedIds===false)put(get('vChanges'),'p','Legacy scores have no prompt IDs. Interpret comparisons cautiously.');
 if(flag){
  const a=now.alignment;
  get('vHint').className='state bad';

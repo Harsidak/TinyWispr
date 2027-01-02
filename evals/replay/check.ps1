@@ -9,6 +9,10 @@ function Invoke-EvalCheck([int]$Expected, [string[]]$Arguments) {
     if ($Expected -ne 2) { return ($json | ConvertFrom-Json) }
 }
 try {
+    foreach($arguments in @('--verify','--live60 --verify')){
+        $trial=Start-Process -FilePath 'target/release/TinyWispr-Trial.exe' -ArgumentList $arguments -PassThru -Wait -WindowStyle Hidden
+        if($trial.ExitCode -ne 0){throw "Trial verification failed for $arguments"}
+    }
     $core = Invoke-EvalCheck 0 @('evals/replay/core.json')
     if ($core.overall.passed -lt 39 -or $core.overall.unexpected_enters -ne 0 -or $null -ne $core.overall.raw_wer_percent) { throw 'Fixture regression' }
     $extended = Invoke-EvalCheck 0 @('evals/replay/extended.json')

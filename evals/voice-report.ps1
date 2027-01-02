@@ -46,6 +46,19 @@ function Read-VoiceRun([string]$path,[string]$label){
     $data=Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
     if($data.Count -ne 2){throw 'Expected saved TinyWispr trial scores'}
     $summary=Measure-VoiceRun $data[0] $label $data[1]
+    if($label -eq 'Live 60' -and $summary.n -gt 0){
+        $bankPath=Join-Path $PSScriptRoot 'replay/speech.template.json'
+        $revision=(Get-FileHash $bankPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $bank=Get-Content $bankPath -Raw | ConvertFrom-Json
+        $identified=@($data[0] | Where-Object { $_.prompt_id }).Count
+        $summary.verifiedIds=$identified -eq $summary.n
+        $summary.reviewed=@($data[0] | Where-Object { $_.reviewed }).Count
+        if($identified){
+            for($i=0;$i -lt $summary.n;$i++){
+                if($data[0][$i].prompt_id -cne "$revision/$($bank[$i].id)"){throw 'Mismatched prompt ID or revision. Preserve these scores and investigate before comparing.'}
+            }
+        }
+    }
     # Word counts can flag a sequencing problem. They cannot reconstruct speech.
     if($label -eq 'Live 60' -and $summary.n -ge 40){
         $bank=Get-Content (Join-Path $PSScriptRoot 'replay/speech.template.json') -Raw | ConvertFrom-Json

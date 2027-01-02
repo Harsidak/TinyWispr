@@ -23,6 +23,21 @@ Select a run, click a group bar, then search case IDs or filter failures. For a 
 
 Keep real data out of Git. The generated HTML embeds scores, labels, hashes and IDs. Share only reviewed, anonymized reports. The dashboard uses no network assets, server or analytics.
 
+## Matched audio and live trials
+
+[Compare three local pipelines on identical audio](bench/README.md). This synthetic benchmark is separate from the live microphone trial.
+
+For a 60-prompt live run with the new alignment checks, build the release trial and run the following in PowerShell 7.
+
+```powershell
+cargo build --offline --locked --release --bin TinyWispr-Trial
+./evals/live.ps1 -Assets "$env:LOCALAPPDATA\Programs\TinyWispr" -Directory .local/live60-v2
+```
+
+Use the same directory to resume. Use a fresh directory for a new run. The assets directory must contain the installed models and dictionary. Optional First and Previous arguments accept earlier 30-line score files. No user recordings are saved. The report refreshes on disk and opens at completion.
+
+Read only the sentence on the active trial screen. A strong match to another prompt or a very poor match pauses normal Enter acceptance. If you read the correct line, click to count the recognition mistake. Retry only when you actually misread. Repeated sentences in three speaking styles have different IDs but the recognizer cannot infer which style you intended. Legacy 60-line scores remain viewable and cannot be resumed in this version. Their original audio cannot be reconstructed.
+
 ## Voice trial
 
 [Run offline replay and regression checks](replay/README.md) · [Competitive research](../docs/competitive-research.md) · [Product priorities](../docs/product-opportunities.md)
