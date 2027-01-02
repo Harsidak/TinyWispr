@@ -40,3 +40,9 @@ Add `--smoke` to the benchmark for an abbreviated functionality check. Partial r
 - Word errors use edit distance on lowercased words, keeping internal hyphens. Punctuation and case matter for exact text. Names are case-sensitive monitored tokens. WER and latency summaries exclude the silence control. A failed worker stops the run. Review unfinished data rather than comparing different case sets.
 - Only IDs, hashes, voice identifiers, counters and per-case metrics are written to the local result file. Keep reports private. Repeated runs are useful for timing sensitivity. They do not increase the number of independent speakers.
 - To compare rotated passes, append --repeat path/to/second/benchmark.json --repeat path/to/third/benchmark.json to the dashboard command. Open Run order and variability to inspect each pass. The headline p95 is the median of individual pass p95 values.
+
+## Speculative decoding experiment
+
+Run `python -B evals/bench/speculation.py` using the same local kit to compare ordinary audio decoding and three-token lookup with a four-token draft. The default uses the synthetic speech controls. A private trial directory can be supplied with `--trial` when it contains a verified reference-v1/index.json and recordings directory. Each prompts entry needs id, expected, optional names, and either a null wav or the basename of a canonical mono 16 kHz PCM16 WAV and its sha256. Keep references and recordings outside version control.
+
+The four runs use baseline, lookup, lookup and baseline order. Check per-case output differences, wall time, prompt and generation timings and missing telemetry in the ignored local folder. Output text is compared in memory only. These results apply to short audio transcription on this runtime. Dedicated model drafters and text editing require separate experiments.
