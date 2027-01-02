@@ -1,4 +1,29 @@
-# Voice trial
+# Offline evaluation lab
+
+[Open the dashboard](dashboard/index.html) · [Case banks](replay/DATASETS.md) · [Scoring guide](replay/README.md)
+
+From the repository root, use PowerShell 7 with the [Windows build prerequisites](../docs/build.md) and cached dependencies.
+
+```powershell
+cargo build --release --offline --locked --bin TinyWispr-Eval
+./evals/run.ps1 -Windows -Notepad -Open
+```
+
+Omit **-Windows** and **-Notepad** for the two text suites alone. Omit **-Open** to generate the report without launching a browser. Reports stay in the ignored **.local/evals** directory. Open the timestamped dashboard.html directly for a portable snapshot. The source HTML accepts local JSON files via Open reports or drag and drop. Download it before opening if browsing GitHub.
+
+### Reading results
+
+Select a run, click a group bar, then search case IDs or filter failures. For a before/after comparison, load the newer run first and select **Compare baseline** with an earlier JSON report from the same suite. Fixed and regressed mean a change in exact pass status. The [command line comparison](replay/README.md#compare-two-builds) also checks individual word, action and entity regressions.
+
+- **Text** runs 39 core and 129 extended cases through real cleanup and action planning. They do not listen to the microphone.
+- **Speech** requires a separate WAV replay. Add an existing report via `-Report .local/speech-report.json` or open it in the dashboard. Imported results are for inspection and do not affect the runner exit code. The optional 60-prompt template contains no recordings.
+- **Windows** runs twenty tests on disposable Edit and RichEdit controls using production delivery. It checks Unicode, selection, line breaks, read-only and password fields, lost focus, invalid input and clipboard sequence changes. Other programs copying during a test can also change the sequence number. Clipboard contents are never read.
+- **Notepad** opens a temporary marker in the system editor, validates the focused native control, replaces the selection, verifies text, undoes and checks restoration. The launcher skips an already running Notepad. Use an unlocked desktop and leave the test windows alone. If Windows withholds focus, click the test window within 25 seconds. A timeout may leave a scratch tab to close. Windows may keep recent-file metadata. Unsupported editors, background sessions or a focus change can prevent the check.
+- The runner returns 0 for a passing run, 1 for failed cases and 2 for incomplete desktop probes. On setup errors review the emitted error. These probes time field operations only. They do not exercise the global shortcut, microphone, external browser editors, Office or a full release-to-paint cycle.
+
+Keep real data out of Git. The generated HTML embeds scores, labels, hashes and IDs. Share only reviewed, anonymized reports. The dashboard uses no network assets, server or analytics.
+
+## Voice trial
 
 [Run offline replay and regression checks](replay/README.md) · [Competitive research](../docs/competitive-research.md) · [Product priorities](../docs/product-opportunities.md)
 
