@@ -46,9 +46,9 @@ Add `--smoke` to the benchmark for an abbreviated functionality check. Partial r
 With the same local kit, run the following in PowerShell from the repository root. Use a fresh directory for a new trial. Omit the base argument only if the earlier comparison exists in the default location.
 
 ```powershell
-python -B evals/bench/live.py --models $models --base .local/benchmarks/dashboard.html --directory .local/live-paired
+python -B evals/bench/live.py --models $models --base .local/benchmarks/dashboard.html --directory .local/live-paired-80
 ```
 
-Focus the trial, hold F8, wait for Listening, read the displayed prompt in the indicated style and release. Enter accepts a correctly read line, including recognition failures. Repeat with F8 only for a misread or capture problem. Escape cancels capture. Reopen with the same command to resume. The trial uses the Windows default microphone. No audio or transcripts are written by the harness. Keep scores and generated dashboards local.
+Click Record, wait for Listening, read the displayed prompt in the indicated style and click Stop. Use Accept and next or Enter for a correctly read line, including recognition failures. Use Record again only for a misread or capture problem. The 80 takes include the original 60 and two extra rounds of the ten name prompts spoken quickly and whispered. Escape cancels capture. Reopen with the same command to resume. The trial uses the Windows default microphone. No transcripts are saved. Audio stays in memory unless you check Save accepted recordings before accepting a take. This writes one 16 kHz mono WAV per accepted line under recordings in the local trial directory. The checkbox resets when you reopen the trial. Keep scores and generated dashboards local.
 
-The same WAV goes to both engines concurrently. The hybrid reuses TinyASR raw text and the same GPU worker after direct transcription. Release timing ends when the trial updates its text label and includes queueing. It excludes editor paste. CPU times cover inference workers only. Memory samples are shared across pipelines. Keep model files, hardware and microphone unchanged during a trial.
+The same WAV goes to both engines concurrently. The hybrid reuses TinyASR raw text and the same GPU worker after direct transcription. Timing starts on Stop button release and ends when the trial updates its text label and includes queueing. It excludes editor paste. CPU times cover inference workers only. Memory samples are shared across pipelines. Keep model files, hardware and microphone unchanged during a trial.

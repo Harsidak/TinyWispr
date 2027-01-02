@@ -1,4 +1,4 @@
-"""Windows paired microphone trial. No WAV or transcript files."""
+"""Windows paired microphone trial. Local WAV export is opt-in."""
 import argparse
 import ctypes as c
 import json
@@ -14,10 +14,15 @@ from dashboard import table
 
 BANK = b.HERE.parent / 'replay/speech.template.json'
 LINES = json.loads(BANK.read_text('utf-8-sig'))
+# Keep the original 60 in order. Repeat the names with two delivery styles.
+name_lines = [x for x in LINES if x['group'] == 'names']
+for style in ('fast', 'whisper'):
+    LINES.extend(dict(x, id=style+'_'+x['id'], group=style+'_names') for x in name_lines)
 NAMES = {w for line in LINES for w in line.get('names', [])}
 REV = b.sha(BANK.read_bytes() + Path(__file__).read_bytes() + Path(b.__file__).read_bytes())
 GROUPS = dict(normal='Everyday', fast='Speak quickly', whisper='Whisper',
-              technical='Difficult words', names='Hindi and Punjabi names', literal='Read literally')
+              technical='Difficult words', names='Hindi and Punjabi names', literal='Read literally',
+              fast_names='Names · speak quickly', whisper_names='Names · whisper')
 MM = c.windll.winmm
 UINT = c.c_uint32
 
@@ -79,7 +84,7 @@ def render(rows, base):
         raise ValueError('Choose a dashboard without an existing paired panel')
     parts = [f'<section id="paired"><div class="line"><h1>Your microphone</h1>'
              f'<span class="chip">{len(rows)} / {len(LINES)} accepted · local only</span></div>'
-             '<p>One shared recording per line. F8 release to text displayed in this trial, including microphone shutdown, '
+             '<p>One shared recording per line. Stop button release to text displayed in this trial, including microphone shutdown, '
              'processing and queueing. No editor paste. TinyASR and direct Gemma run concurrently. '
              'Hybrid reuses TinyASR and waits for direct Gemma on one GPU worker.</p>']
     if rows:
@@ -173,24 +178,40 @@ class Trial:
         self.rows = json.loads(self.path.read_text('utf8')) if self.path.exists() else []
         validate(self.rows)
         root.title('TinyWispr   /   Paired voice test')
-        root.geometry('900x670')
+        root.geometry('900x720')
         root.configure(bg='#122439')
         def label(size, color, bold=False):
             w = tk.Label(root, font=('Segoe UI',size,'bold' if bold else 'normal'),
                          fg=color, bg='#122439', anchor='w', justify='left', wraplength=810)
-            w.pack(fill='x',padx=34,pady=6)
+            w.pack(fill='x',padx=34,pady=4)
             return w
         self.top = label(14,'#68e1cd',True)
         self.prompt = label(24,'white',True)
         self.note = label(14,'#ffdb95')
+        bar = tk.Frame(root, bg='#122439')
+        bar.pack(fill='x', padx=34, pady=10)
+        self.record = tk.Button(bar, text='Loading…', font=('Segoe UI',14,'bold'),
+                                width=18, bg='#68e1cd', fg='#122439', relief='flat',
+                                state='disabled', cursor='hand2', takefocus=False)
+        self.record.pack(side='left', ipady=6)
+        self.record.bind('<ButtonRelease-1>', self.toggle)
+        self.next = tk.Button(bar, text='Accept and next', font=('Segoe UI',14),
+                              bg='#d6e5fa', relief='flat', state='disabled', cursor='hand2',
+                              command=lambda: self.accept(None))
+        self.next.pack(side='left', padx=14, ipady=6)
+        self.keep = tk.BooleanVar(value=False)
+        self.choice = tk.Checkbutton(root, variable=self.keep, text='Save accepted recordings as local WAV files (optional)',
+                                     font=('Segoe UI',11), fg='#d6e5fa', bg='#122439',
+                                     selectcolor='#122439', activebackground='#122439',
+                                     activeforeground='white')
+        self.choice.pack(anchor='w', padx=30, pady=2)
+        self.wav = None
         self.results = {m:label(13,'#d6e5fa') for m in b.MODES}
         self.tip = label(11,'#a8c5df')
-        self.tip.config(text='Windows default microphone   /   Esc cancels a take   /   Close to pause   /   No audio saved')
+        self.tip.config(text='Windows default microphone   /   Esc cancels a take   /   Close to pause   /   No upload')
         self.note.config(text='Loading both engines locally. Please wait…')
         self.top.config(text='TINYWISPR     /     LIVE COMPARISON')
         self.display()
-        root.bind('<KeyPress-F8>', self.start)
-        root.bind('<KeyRelease-F8>', self.stop)
         root.bind('<Return>', self.accept)
         root.bind('<Escape>', self.cancel)
         root.bind('<FocusOut>', self.blur)
@@ -213,13 +234,24 @@ class Trial:
         save(self.out,render(self.rows,self.args.base))
 
     def ready(self):
+        self.wav = None
+        self.record.config(text='Record', state='normal', bg='#68e1cd')
+        self.next.config(state='disabled')
         self.state = 'ready'
         self.ref = LINES[len(self.rows)]
         self.top.config(text=f"{len(self.rows)+1:02}  /  {len(LINES)}     ·     {GROUPS[self.ref['group']].upper()}")
         self.prompt.config(text=self.ref['spoken'])
-        self.note.config(text='Hold F8, read this line, then release.')
+        self.note.config(text='Click Record once, read the line, then click Stop.')
         for m, label in self.results.items():
             label.config(text=m+'    —')
+
+    def toggle(self, event):
+        if not (0 <= event.x < self.record.winfo_width() and 0 <= event.y < self.record.winfo_height()):
+            return
+        if self.state == 'listening':
+            self.stop(event)
+        elif self.state in ('ready','review'):
+            self.start(event)
 
     def start(self, event):
         if self.state not in ('ready','review'):
@@ -231,7 +263,8 @@ class Trial:
             self.note.config(text=str(e))
             return
         self.state = 'listening'
-        self.note.config(text='Listening…   Release F8 when finished.')
+        self.record.config(text='Stop', bg='#ffbf92')
+        self.note.config(text='Listening…   Click Stop when finished.')
         mic = self.mic
         self.root.after(20000,lambda: self.cancel() if self.mic is mic else None)
 
@@ -254,11 +287,12 @@ class Trial:
         lag = (c.windll.kernel32.GetTickCount() - event.time) & 0xffffffff
         self.release = b.CLOCK()-(lag/1000 if lag<20000 else 0)
         self.state = 'busy'
+        self.record.config(text='Comparing…', state='disabled')
         mic,self.mic = self.mic,None
         try:
             pcm = mic.stop()
             if len(pcm)<6400 or not any(pcm):
-                raise RuntimeError('No usable capture. Check input and try F8 again.')
+                raise RuntimeError('No usable capture. Check input and click Record again.')
         except RuntimeError as e:
             self.ready()
             self.note.config(text=str(e))
@@ -266,10 +300,11 @@ class Trial:
         self.note.config(text='Comparing the same take on all three pipelines…')
         self.duration = len(pcm)/32
         self.take = dict(id=self.ref['id'],group=self.ref['group'],revision=REV,scores={})
+        self.wav = b.as_wav(pcm)
         def compare():
             def emit(*values):
                 self.events.put(('text',*values))
-            return ('done',*self.workers.compare(b.as_wav(pcm),emit))
+            return ('done',*self.workers.compare(self.wav,emit))
         self.work(compare)
 
     def poll(self):
@@ -289,7 +324,9 @@ class Trial:
             elif kind=='done':
                 self.take.update(memory=args[0],gpu=args[1])
                 self.state='review'
-                self.note.config(text='Read the right line and style? Enter saves even recognition mistakes. F8 retries a misread.')
+                self.record.config(text='Record again', state='normal')
+                self.next.config(state='normal')
+                self.note.config(text='Accept if you read it correctly, even if a model made mistakes.')
             elif kind=='failed':
                 self.state='error'
                 self.note.config(text=f'Worker failed ({args[0]}). Close and reopen to resume. This take was not saved.')
@@ -301,7 +338,19 @@ class Trial:
         rows=self.rows+[self.take]
         try:
             validate(rows)
-            save(self.path,json.dumps(rows,indent=2))
+            if self.keep.get():
+                audio = self.args.directory / 'recordings'
+                audio.mkdir(exist_ok=True)
+                target = audio / f"{len(rows):02d}-{self.ref['id']}.wav"
+                with target.open('xb') as f:
+                    f.write(self.wav)
+                self.take['wav'] = target.name
+            try:
+                save(self.path,json.dumps(rows,indent=2))
+            except OSError:
+                if self.take.pop('wav',None):
+                    target.unlink()
+                raise
         except (OSError,ValueError):
             self.note.config(text='Could not save. Check disk space and press Enter to retry.')
             return
@@ -314,9 +363,12 @@ class Trial:
             self.display()
 
     def finish(self):
+        self.wav = None
+        self.record.config(state='disabled')
+        self.next.config(state='disabled')
         self.state='complete'
         self.display()
-        self.top.config(text='60 / 60    ·    COMPLETE')
+        self.top.config(text=f'{len(LINES)} / {len(LINES)}    ·    COMPLETE')
         self.prompt.config(text='All scores saved.')
         self.note.config(text='Close this window to free the models. Your local dashboard is ready.')
         for label in self.results.values():
@@ -337,7 +389,7 @@ if __name__ == '__main__':
     parser.add_argument('--kit',type=Path,default=b.ROOT/'.local/bench-kit')
     parser.add_argument('--models',type=Path,required=True)
     parser.add_argument('--base',type=Path,default=b.ROOT/'.local/benchmarks/dashboard.html')
-    parser.add_argument('--directory',type=Path,default=b.ROOT/'.local/live-paired')
+    parser.add_argument('--directory',type=Path,default=b.ROOT/'.local/live-paired-80')
     parser.add_argument('--layers',type=int,default=99)
     options=parser.parse_args()
     options.directory.mkdir(exist_ok=True,parents=True)
@@ -345,4 +397,3 @@ if __name__ == '__main__':
         window=tk.Tk()
         Trial(window,options,stack)
         window.mainloop()
-
