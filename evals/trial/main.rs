@@ -407,6 +407,10 @@ fn score(reference: &str, actual: &str) -> Score {
 }
 #[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Row {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prompt_id: Option<String>,
+    #[serde(default)]
+    reviewed: bool,
     group: String,
     raw: Score,
     final_: Score,
@@ -620,13 +624,19 @@ fn resume(dir: &std::path::Path) -> Result<(Vec<Row>, usize), String> {
         serde_json::from_slice(&std::fs::read(&p).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
     if rows.len() > live::lines().len()
-        || rows.iter().zip(live::lines()).any(|(a, b)| {
-            a.group != b.0
-                || a.final_.n != tokens(b.1).len()
-                || a.final_.names != score(b.1, b.1).names
-        })
+        || rows
+            .iter()
+            .zip(live::lines())
+            .enumerate()
+            .any(|(i, (a, b))| {
+                a.prompt_id != live::key(i)
+                    || a.raw.n != a.final_.n
+                    || a.group != b.0
+                    || a.final_.n != tokens(b.1).len()
+                    || a.final_.names != score(b.1, b.1).names
+            })
     {
-        return Err("Saved trial does not match this prompt list.".into());
+        return Err("This score file has missing or mismatched prompt IDs. Use a new score directory. The old run is preserved.".into());
     }
     Ok((rows, m))
 }
@@ -658,6 +668,8 @@ fn test_trial() {
         let (mut rows, _) = resume(&dir).unwrap();
         assert_eq!(rows.len(), i);
         rows.push(Row {
+            prompt_id: None,
+            reviewed: false,
             group: g.to_string(),
             raw: score(s, s),
             final_: score(s, s),
@@ -847,10 +859,12 @@ unsafe fn run() -> Result<(), String> {
                 set(
                     instructions,
                     &format!(
-                        "Hold F{f} for ONE sentence. Release, then press Enter to save and advance.\r\n{style}"
+                        "Hold F{f} for ONE line. Release, then Enter. Check warnings before saving.\r\n{style}"
                     ),
                 );
                 set(prompt, line);
+                set(next, "Accept and continue    [Enter]");
+                set(redo, "I misread it   /   Retry");
                 set(
                     status,
                     &format!("Ready    /    Hold F{f} and wait for Listening"),
@@ -897,6 +911,13 @@ unsafe fn run() -> Result<(), String> {
                     "Press Enter to save this line before holding the key again.",
                 );
             }
+            if enter && pending.as_ref().is_some_and(|row| row.reviewed) {
+                set(
+                    status,
+                    "Check the prompt. Click the left button to count a genuine error.",
+                );
+                continue;
+            }
             if enter || act == 1 || act == 2 {
                 let row = pending.take().unwrap();
                 if act == 2 {
@@ -904,7 +925,11 @@ unsafe fn run() -> Result<(), String> {
                 } else {
                     rows.push(row);
                     if let Err(e) = save_progress(&save_dir, &rows, misread) {
-                        error(&format!("Score file could not be saved: {e}"))
+                        pending = rows.pop();
+                        error(&format!(
+                            "Could not finish saving. Retry before continuing: {e}"
+                        ));
+                        continue;
                     }
                 }
                 refresh = true;
@@ -992,7 +1017,15 @@ unsafe fn run() -> Result<(), String> {
                         final_.miss
                     ),
                 );
+                let warning = live::review(rows.len(), &recognized);
+                if let Some(note) = &warning {
+                    set(status, note);
+                    set(next, "I read this line · count the error");
+                    set(redo, "Wrong line · retry");
+                }
                 pending = Some(Row {
+                    prompt_id: live::key(rows.len()),
+                    reviewed: warning.is_some(),
                     group: group.to_owned(),
                     raw: raw_score,
                     final_,
