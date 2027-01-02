@@ -146,6 +146,9 @@ fn evaluate(c: Case, t: Transcript) -> ResultRow {
 }
 fn run() -> Result<bool, String> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if args.len() == 2 && args[0] == "bench-pipe" {
+        return audio::worker(Path::new(&args[1]));
+    }
     if args.len() == 1 && args[0] == "notepad" {
         return windows_lab::notepad();
     }

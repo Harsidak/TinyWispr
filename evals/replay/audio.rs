@@ -10,7 +10,6 @@ pub struct Replay {
     pub digest: String,
 }
 pub fn decode(model: &Tiny, dir: &Path, file: &str) -> Result<Replay, String> {
-    use sha2::{Digest, Sha256};
     let rel = Path::new(file);
     if !rel.components().all(|p| matches!(p, Component::Normal(_)))
         || rel.extension().and_then(|v| v.to_str()) != Some("wav")
@@ -26,6 +25,10 @@ pub fn decode(model: &Tiny, dir: &Path, file: &str) -> Result<Replay, String> {
         return Err("invalid WAV location or size".into());
     }
     let bytes = fs::read(path).map_err(|_| "cannot read WAV")?;
+    decode_buffer(model, bytes)
+}
+fn decode_buffer(model: &Tiny, bytes: Vec<u8>) -> Result<Replay, String> {
+    use sha2::{Digest, Sha256};
     let digest = format!("{:x}", Sha256::digest(&bytes));
     let mut reader =
         hound::WavReader::new(std::io::Cursor::new(bytes)).map_err(|_| "invalid WAV")?;
@@ -64,4 +67,39 @@ pub fn decode(model: &Tiny, dir: &Path, file: &str) -> Result<Replay, String> {
         decode_us: start.elapsed().as_micros() as u64,
         digest,
     })
+}
+/// Only invoked by the offline benchmark. Protocol is little-endian length
+/// followed by a single WAV buffer. Standard output is a private pipe.
+pub fn worker(model_dir: &Path) -> Result<bool, String> {
+    use std::io::{Read, Write};
+    let model = Tiny::load(model_dir)?;
+    let mut input = std::io::stdin().lock();
+    let mut output = std::io::stdout().lock();
+    writeln!(output, "ready").map_err(|_| "pipe closed")?;
+    output.flush().map_err(|_| "pipe closed")?;
+    loop {
+        let mut count = [0u8; 4];
+        input
+            .read_exact(&mut count)
+            .map_err(|_| "truncated header")?;
+        let n = u32::from_le_bytes(count) as usize;
+        if n == 0 {
+            return Ok(true);
+        }
+        if n > 1_100_000 {
+            return Err("clip exceeds benchmark limit".into());
+        }
+        let mut bytes = vec![0; n];
+        input
+            .read_exact(&mut bytes)
+            .map_err(|_| "truncated audio")?;
+        let r = decode_buffer(&model, bytes)?;
+        let raw = r.transcript.raw();
+        let mut plan = commands::with_preview(r.transcript, None);
+        plan.resolve();
+        let row = serde_json::json!({"raw":raw,"text":plan.text,"sha":r.digest,"finish_us":r.finish_us,
+            "action":plan.enter||plan.edited||plan.blocked||plan.undo_previous});
+        writeln!(output, "{row}").map_err(|_| "pipe closed")?;
+        output.flush().map_err(|_| "pipe closed")?;
+    }
 }
