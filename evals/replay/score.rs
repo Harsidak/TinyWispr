@@ -83,4 +83,16 @@ mod tests {
         assert_eq!(mentions("Mira Lee Mira Lee mira lee", "Mira Lee"), 2);
         assert_eq!(mentions("Mira-Lee", "Mira"), 0);
     }
+
+    // #19 audit: pin the policy differences from evals/bench/bench.py.
+    // bench.py: "a--b" is two words and "Élan" equals "élan".
+    #[test]
+    fn differs_from_python_scorer_on_double_hyphen_and_non_ascii_case() {
+        assert_eq!(tokens("a--b"), vec!["a--b"]);
+        assert_eq!(score("a--b", "a b").errors(), 2);
+        assert_eq!(score("\u{c9}lan", "\u{e9}lan").errors(), 1);
+        // Shared policy: hyphen compounds stay whole, apostrophes split.
+        assert_eq!(score("well-known", "well known").errors(), 2);
+        assert_eq!(score("don't", "dont").errors(), 2);
+    }
 }
