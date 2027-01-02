@@ -40,3 +40,15 @@ Add `--smoke` to the benchmark for an abbreviated functionality check. Partial r
 - Word errors use edit distance on lowercased words, keeping internal hyphens. Punctuation and case matter for exact text. Names are case-sensitive monitored tokens. WER and latency summaries exclude the silence control. A failed worker stops the run. Review unfinished data rather than comparing different case sets.
 - Only IDs, hashes, voice identifiers, counters and per-case metrics are written to the local result file. Keep reports private. Repeated runs are useful for timing sensitivity. They do not increase the number of independent speakers.
 - To compare rotated passes, append --repeat path/to/second/benchmark.json --repeat path/to/third/benchmark.json to the dashboard command. Open Run order and variability to inspect each pass. The headline p95 is the median of individual pass p95 values.
+
+## Personal microphone comparison on Windows
+
+With the same local kit, run the following in PowerShell from the repository root. Use a fresh directory for a new trial. Omit the base argument only if the earlier comparison exists in the default location.
+
+```powershell
+python -B evals/bench/live.py --models $models --base .local/benchmarks/dashboard.html --directory .local/live-paired
+```
+
+Focus the trial, hold F8, wait for Listening, read the displayed prompt in the indicated style and release. Enter accepts a correctly read line, including recognition failures. Repeat with F8 only for a misread or capture problem. Escape cancels capture. Reopen with the same command to resume. The trial uses the Windows default microphone. No audio or transcripts are written by the harness. Keep scores and generated dashboards local.
+
+The same WAV goes to both engines concurrently. The hybrid reuses TinyASR raw text and the same GPU worker after direct transcription. Release timing ends when the trial updates its text label and includes queueing. It excludes editor paste. CPU times cover inference workers only. Memory samples are shared across pipelines. Keep model files, hardware and microphone unchanged during a trial.
