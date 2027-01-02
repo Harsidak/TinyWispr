@@ -229,6 +229,11 @@ fn split_word(s: &str) -> (&str, &str, &str) {
     (&s[..start], &s[start..end], &s[end..])
 }
 impl Rules {
+    pub fn conflicts(&self, x: &str, y: &str) -> bool {
+        [key(x), key(y)]
+            .iter()
+            .any(|k| self.aliases.contains_key(k) || self.snippets.contains_key(k))
+    }
     pub fn parse(s: &str) -> Result<Self, String> {
         let mut r = Self {
             source: s.replace("\r\n", "\n"),
