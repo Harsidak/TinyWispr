@@ -157,6 +157,7 @@ pub struct State {
     settings: Config,
     pub binding: i32,
     root: PathBuf,
+    learned: Option<dictionary::Undo>,
     pub warning: String,
 }
 impl State {
@@ -187,6 +188,7 @@ impl State {
             settings,
             binding,
             root: root.into(),
+            learned: None,
             warning,
         }
     }
@@ -252,7 +254,7 @@ impl State {
             }
             if r.op == "history" {
                 return Ok(
-                    json!({"items":hist.items,"revision":REV.load(Relaxed),"durable":hist.durable}),
+                    json!({"undoLearn":self.learned.is_some(),"items":hist.items,"revision":REV.load(Relaxed),"durable":hist.durable}),
                 );
             }
             if r.op == "words" {
@@ -299,14 +301,18 @@ impl State {
                     if text.trim().is_empty() || text.contains('\0') || text.len() > 100000 {
                         return Err("Enter corrected text.".into());
                     }
-                    let change = dictionary::changed(&hist.items[i], text);
+                    let change = dictionary::suggest(&hist.items[i], text);
                     if data["preview"] == true {
                         return Ok(json!(change));
                     }
                     if data["learn"] == true {
-                        if let Some((a, b)) = change {
-                            dictionary::learn(&self.root.join("dictionary.json"), &a, &b)?;
-                        }
+                        let (a, b) = change
+                            .ok_or("Suggestion no longer available. Reopen the correction.")?;
+                        self.learned = Some(dictionary::learn(
+                            &self.root.join("dictionary.json"),
+                            &a,
+                            &b,
+                        )?);
                     }
                     hist.items[i] = text.to_owned();
                     hist.persist();
@@ -314,6 +320,13 @@ impl State {
                     if !hist.durable {
                         return Err("Edited in memory. Could not save history.".into());
                     }
+                }
+                "undoLearn" => {
+                    self.learned
+                        .as_ref()
+                        .ok_or("No dictionary change to undo.")?
+                        .restore(&self.root.join("dictionary.json"))?;
+                    self.learned = None;
                 }
                 "saveWords" => personal::save(
                     &self.root.join("personal.dpapi"),
@@ -325,7 +338,10 @@ impl State {
                         .spawn()
                         .map_err(|e| e.to_string())?;
                 }
-                "reload" => dictionary::load(&self.root.join("dictionary.json"))?,
+                "reload" => {
+                    dictionary::load(&self.root.join("dictionary.json"))?;
+                    self.learned = None;
+                }
                 _ => return Err("Unknown action".into()),
             }
             Ok(json!(true))
@@ -439,6 +455,7 @@ mod tests {
                     ..Default::default()
                 },
                 root: dir.clone(),
+                learned: None,
                 binding: 0,
                 warning: String::new(),
             };
