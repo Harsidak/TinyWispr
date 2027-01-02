@@ -1,0 +1,60 @@
+<section id="voice">
+<div class="line"><h1>Voice trial</h1><span class="chip" id="voiceProgress"></span></div>
+<p id="vHint"></p>
+<div class="cards" style="margin:18px 0" id="voiceCards"></div>
+<div style="overflow:auto"><table><thead><tr><th>Run</th><th>Final WER</th><th>Raw WER</th><th>Names missed</th><th>Inserted</th><th>Median</th><th>p95</th><th>Worst</th><th>Misreads</th></tr></thead><tbody id="vRuns"></tbody></table></div>
+<h2 style="margin:20px 0 8px">Word errors by speaking condition</h2>
+<div style="overflow:auto"><table><thead><tr id="conditions"></tr></thead><tbody id="vGroups"></tbody></table></div>
+<div id="vChanges" style="margin:14px 0"></div>
+<p>WER counts word edits per reference word. Name matches require exact spelling and case. Delay runs from key release to trial editor repaint and excludes missing insertions. The earlier tests used different prompts and names. These are descriptive differences for one speaker, not proof of a model improvement.</p>
+</section>
+<script>
+(()=>{
+const series=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob('__LIVE__'),c=>c.charCodeAt(0))));
+const get=id=>document.getElementById(id);
+function put(parent,tag,text){const el=document.createElement(tag);el.textContent=text;parent.appendChild(el);return el}
+const rate=(a,b)=>b?(a*100/b).toFixed(1)+'%':'—';
+const counts=(a,b)=>b?rate(a,b)+' ('+a+'/'+b+')':'—';
+const timing=x=>x==null?'—':x+' ms';
+const now=series.at(-1), prev=series.at(-2), ready=now.n===60, flag=now.alignment?.flag;
+get('voiceProgress').textContent=now.n+' / 60 saved';
+get('vHint').textContent=ready?'Completed · release to editor timing':'In progress · comparison appears after all 60 sentences are saved. Refresh to see newly saved scores.';
+if(!ready)get('vHint').textContent='Partial run. Refresh for newly saved scores. Counts and rates are provisional.';
+if(flag){
+ const a=now.alignment;
+ get('vHint').className='state bad';
+ get('vHint').textContent='Possible prompt mismatch · Treat word and name scores as unreliable. Across '+a.total+' lines starting at 31, '+a.next+' output lengths match the next prompt and only '+a.same+' match the assigned prompt. No speech or transcript was saved for rescoring.';
+ get('vChanges').textContent='Accuracy comparisons withheld. The timing measurements still describe successful insertions.';
+}
+if(now.median!=null){
+ for(const r of series.slice(0,-1)){
+  if(r.median!=null)put(get('vChanges'),'p','Compared with '+r.label+' · median '+(now.median-r.median)+' ms · p95 '+(now.p95-r.p95)+' ms · worst '+(now.worst-r.worst)+' ms');
+ }
+}
+function card(label,value,detail){const el=put(get('voiceCards'),'article','');put(el,'small',label);put(el,'strong',value);put(el,'small',detail)}
+card(flag?'Recorded WER · suspect':'Final word error',rate(now.errors,now.words),now.errors+' edits / '+now.words+' words');
+card('Name recall',flag?'Unverified':rate(now.names-now.miss,now.names),now.miss+' missed · '+now.extra+' extra');
+card('Release to text',timing(now.median),'p95 '+timing(now.p95)+' · n = '+now.inserted);
+card('Word-perfect lines',now.perfect+' / '+now.n,now.actions+' command flags');
+const visible=series;
+for(const r of visible){
+ const tr=put(get('vRuns'),'tr','');
+ for(const item of [r===now&&!ready?'Current (partial)':r.label,counts(r.errors,r.words),counts(r.raw,r.words),r.names?r.miss+'/'+r.names:'—',r.inserted+'/'+r.n,timing(r.median),timing(r.p95),timing(r.worst),r.misreads])put(tr,'td',item)
+}
+for(const h of ['Condition',...visible.map(r=>r.label),'Δ vs prior'])put(get('conditions'),'th',h);
+function diff(d,suffix){return (d>0?'+':'')+d.toFixed(1)+suffix}
+for(const group of ['Everyday','Fast','Whisper','Difficult words','Names','Literal']){
+ const tr=put(get('vGroups'),'tr','');put(tr,'td',group);
+ for(const r of visible){const v=r.groups[group];put(tr,'td',v?counts(v.errors,v.words):'—')}
+ const a=prev?.groups[group],b=now.groups[group];
+ put(tr,'td',!flag&&ready&&a&&b?diff(100*(b.errors/b.words-a.errors/a.words),' pp'):'—')
+}
+if(!flag&&ready&&prev){
+ const changes=['Final WER '+diff(100*(now.errors/now.words-prev.errors/prev.words),' pp')];
+ if(now.names&&prev.names)changes.push('Name miss rate '+diff(100*(now.miss/now.names-prev.miss/prev.names),' pp'));
+ for(const k of ['median','p95'])if(now[k]!=null&&prev[k]!=null)changes.push(k+' '+diff(now[k]-prev[k],' ms'));
+ put(get('vChanges'),'strong','Change vs '+prev.label+' · '+changes.join(' · '));
+ put(get('vChanges'),'p','Negative values mean fewer errors or less delay. The 60-line run adds literal commands. Fast, whispered and normal readings repeat the same ten sentences.');
+}
+})();
+</script>

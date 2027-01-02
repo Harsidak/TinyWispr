@@ -15,6 +15,7 @@ mod dictionary;
 mod engine;
 #[path = "../../src/history.rs"]
 mod history;
+mod live;
 #[path = "../../src/personal.rs"]
 mod personal;
 #[path = "../../src/resample.rs"]
@@ -395,7 +396,7 @@ fn score(reference: &str, actual: &str) -> Score {
     }
     let mut v = *row.last().unwrap();
     v.n = a.len();
-    for name in NAMES {
+    for &name in live::names() {
         let n = a.iter().filter(|&&w| w == name).count();
         let k = b.iter().filter(|&&w| w == name).count();
         v.names += n;
@@ -431,8 +432,9 @@ fn delay(v: &mut Vec<u32>) -> String {
 }
 fn report(rows: &[Row], misread: usize) -> String {
     let mut out = format!(
-        "TinyWispr  |  {} of 30 scored  |  {} discarded misreads\nRaw = before cleanup. Final = editor. S/D/I = substitutions/deletions/insertions.\nNames require exact spelling. Delay = key up to editor repaint in milliseconds.\n",
+        "TinyWispr  |  {} of {} scored  |  {} discarded misreads\nRaw = before cleanup. Final = editor. S/D/I = substitutions/deletions/insertions.\nNames require exact spelling. Delay = key up to editor repaint in milliseconds.\n",
         rows.len(),
+        live::lines().len(),
         misread
     );
     for g in [
@@ -442,6 +444,7 @@ fn report(rows: &[Row], misread: usize) -> String {
         "Difficult words",
         "Fast",
         "Whisper",
+        "Literal",
         "Held 2-10 seconds",
     ] {
         let mut a = Score::default();
@@ -494,7 +497,14 @@ unsafe fn paint(h: HWND) {
     let _ = RedrawWindow(h, None, None, RDW_INVALIDATE | RDW_UPDATENOW);
 }
 fn main() {
+    if std::env::args_os().nth(1).is_some_and(|s| s == "--live60") {
+        live::init();
+    }
     if std::env::args().any(|a| a == "--verify") {
+        if live::active() {
+            live::verify();
+            return;
+        }
         test_trial();
         let n: usize = LINES
             .iter()
@@ -588,7 +598,7 @@ fn save_progress(dir: &std::path::Path, rows: &[Row], misread: usize) -> std::io
     std::fs::write(&tmp, serde_json::to_vec(&(rows, misread))?)?;
     std::fs::rename(&tmp, dir.join("trial-current.json"))?;
     let mut summary = report(rows, misread);
-    if rows.len() == LINES.len() {
+    if !live::active() && rows.len() == LINES.len() {
         if let Some((old, _)) = std::fs::read(dir.join("trial-baseline.json"))
             .ok()
             .and_then(|v| serde_json::from_slice::<(Vec<Row>, usize)>(&v).ok())
@@ -609,7 +619,13 @@ fn resume(dir: &std::path::Path) -> Result<(Vec<Row>, usize), String> {
     let (rows, m): (Vec<Row>, usize) =
         serde_json::from_slice(&std::fs::read(&p).map_err(|e| e.to_string())?)
             .map_err(|e| e.to_string())?;
-    if rows.len() > LINES.len() || rows.iter().zip(LINES).any(|(a, b)| a.group != b.0) {
+    if rows.len() > live::lines().len()
+        || rows.iter().zip(live::lines()).any(|(a, b)| {
+            a.group != b.0
+                || a.final_.n != tokens(b.1).len()
+                || a.final_.names != score(b.1, b.1).names
+        })
+    {
         return Err("Saved trial does not match this prompt list.".into());
     }
     Ok((rows, m))
@@ -678,9 +694,20 @@ unsafe fn run() -> Result<(), String> {
         .parent()
         .unwrap()
         .to_owned();
-    let save_dir = root.clone();
-    let (mut rows, mut misread) = resume(&root)?;
-    let report_path = root.join("Voice-trial-current-results.txt");
+    let (root, save_dir) = if live::active() {
+        let mut args = std::env::args_os().skip(2).map(std::path::PathBuf::from);
+        let assets = args.next().unwrap_or_else(|| root.clone());
+        let dir = args.next().unwrap_or_else(|| root.join("live60"));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        if dir.canonicalize().ok() == assets.canonicalize().ok() {
+            return Err("Use a separate score directory".into());
+        }
+        (assets, dir)
+    } else {
+        (root.clone(), root)
+    };
+    let (mut rows, mut misread) = resume(&save_dir)?;
+    let report_path = save_dir.join("Voice-trial-current-results.txt");
     let key = desktop::config(&root);
     let f = key - 111;
     let mut ui = Ui::new(true);
@@ -765,8 +792,8 @@ unsafe fn run() -> Result<(), String> {
     let mut done = false;
     SetTimer(h, 1, 15, None);
     loop {
-        let (group, line) = if rows.len() < 30 {
-            LINES[rows.len()]
+        let (group, line) = if rows.len() < live::lines().len() {
+            live::lines()[rows.len()]
         } else {
             ("Complete", "")
         };
@@ -775,15 +802,21 @@ unsafe fn run() -> Result<(), String> {
             set(ed, "");
             set(raw, "");
             SetFocus(ed);
-            if rows.len() == 30 {
+            if rows.len() == live::lines().len() {
                 let _ = EnableWindow(next, true);
                 let _ = EnableWindow(redo, true);
                 done = true;
                 let summary = report(&rows, misread);
-                set(header, "TinyWispr     /     All 30 sentences complete");
+                set(
+                    header,
+                    &format!(
+                        "TinyWispr     /     All {} sentences complete",
+                        live::lines().len()
+                    ),
+                );
                 set(
                     instructions,
-                    "Open full results to compare your scores with the previous trial.",
+                    "Your scores are saved. Open full results to review them.",
                 );
                 set(
                     prompt,
@@ -801,11 +834,12 @@ unsafe fn run() -> Result<(), String> {
                 set(raw, &report_path.display().to_string());
             } else {
                 let style = match group {
+                    "Literal" => "Read naturally without pausing around command words.",
                     "Fast" => "Speak faster than usual, keeping each word.",
                     "Whisper" => "Whisper the whole line at your usual mic distance.",
                     _ => "Use your normal speaking voice.",
                 };
-                let count = { format!("{:02}   /   30", rows.len() + 1) };
+                let count = { format!("{:02}   /   {}", rows.len() + 1, live::lines().len()) };
                 set(
                     header,
                     &format!("Retest     /     {count}     /     {group}"),
