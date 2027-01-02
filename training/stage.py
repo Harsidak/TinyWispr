@@ -1,5 +1,7 @@
 """Stage only pinned public inputs for two private Kaggle datasets."""
 import argparse
+import io
+import zipfile
 import hashlib
 import json
 import re
@@ -38,18 +40,20 @@ def model(src, dest, owner):
             raise ValueError("Unexpected weights")
         hashes[name] = digest(data)
         (folder/name.replace("/","__")).write_bytes(data)
-    (folder/"tinyasr-source.json").write_text(json.dumps(dict(
+    manifest=json.dumps(dict(
         source=SOURCE, attribution="TelegramMessenger TinyASR, Apache 2.0. Unmodified files with flattened paths.",
-        files=hashes),indent=2),encoding="utf8")
+        files=hashes),indent=2)
+    expected="8c6158449c7b00428df375b90baa855e04fd42ff8b647b5b34ddb1481eb0b8ed"
+    if digest(manifest.replace("\n","\r\n").encode())!=expected:
+        raise ValueError("Unexpected model sources")
+    (folder/"tinyasr-source.json").write_text(manifest,encoding="utf8",newline="\r\n")
 
 
 def audio(src,dest,owner):
     archive=src/"train-clean-5.tar.gz"
     with archive.open("rb") as f:
-        if hashlib.file_digest(f,"md5").hexdigest()!="5df7d4e78065366204ca6845bb08f490":
+        if hashlib.file_digest(f,"sha256").hexdigest()!="47805806c8b15f7549f3c51bd6b7da72ec0128a34d32830c8014a88658c0292d":
             raise ValueError("SLR31 archive checksum mismatch")
-    import io
-    import zipfile
     groups={}
     candidates=[]
     with tarfile.open(archive,"r:gz") as tf:
@@ -97,7 +101,7 @@ def audio(src,dest,owner):
     (folder/"speech-index.json").write_text(json.dumps(dict(
         license="CC BY 4.0 https://creativecommons.org/licenses/by/4.0/",
         credit="Vassil Panayotov, Guoguo Chen, Daniel Povey and Sanjeev Khudanpur. LibriSpeech via OpenSLR SLR31. Selected and regrouped clips from train-clean-5. Audio unchanged.",
-        source="https://www.openslr.org/31/",records=record),indent=2),encoding="utf8")
+        source="https://www.openslr.org/31/",records=record),indent=2),encoding="utf8",newline="\r\n")
     for split in ("train","dev"):
         group=[r for r in record if r["split"]==split]
         print(split,len(group),len({r["speaker"] for r in group}),sum(r["frames"] for r in group)/16000)
