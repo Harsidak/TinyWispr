@@ -11,7 +11,7 @@
 <div class="row"><div><b>Microphone</b><small>Input device</small></div><div><select id="mic" aria-label="Microphone"></select> <button id="refresh" title="Refresh microphones" aria-label="Refresh microphones">↻</button></div></div>
 <label class="row"><div><b>Start with Windows</b><small>Open silently in the tray when you sign in</small></div><input id="startup" type="checkbox" role="switch"></label></div>
 <p id="warning"></p><div class="end"><small>Closing this window keeps TinyWispr in the tray.</small><button class="primary" id="save" disabled>Save changes</button></div></section>
-<section hidden id="history"><div class="end"><h1>History</h1><button id="clear">Clear history</button></div><p id="summary"></p><div id="entries"></div></section>
+<section hidden id="history"><div class="end"><h1>History</h1><button id="clear">Clear history</button></div><button id="undoLearn" hidden>Undo last dictionary addition</button><p id="summary"></p><div id="entries"></div></section>
 <section hidden id="words"><h1>Words & snippets</h1><p>Use one line per entry. Add alternate pronunciations with | or expand a phrase with =&gt;.</p>
 <textarea id="rules" aria-label="Personal vocabulary and snippets" spellcheck="false"></textarea>
 <div class="end"><div><button id="dictionary">Open dictionary</button> <button id="reload">Reload JSON</button></div><button class="primary" id="saveWords">Save words</button></div></section>

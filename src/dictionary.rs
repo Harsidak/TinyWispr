@@ -56,21 +56,147 @@ pub fn changed(old: &str, new: &str) -> Option<(String, String)> {
         Some((x, y))
     }
 }
-pub fn learn(path: &Path, x: &str, y: &str) -> Result<(), String> {
-    let s = std::fs::read_to_string(path).map_err(|_| "Cannot read dictionary")?;
-    let mut json: Value = serde_json::from_str(s.trim_start_matches('\u{feff}'))
+pub struct Undo {
+    before: String,
+    after: String,
+}
+
+fn safe_phrase(s: &str) -> bool {
+    s.chars().any(char::is_alphabetic)
+        && s.chars()
+            .all(|c| c.is_alphabetic() || matches!(c, ' ' | '-' | '\'' | '’'))
+        && !matches!(
+            key(s).as_str(),
+            "press enter"
+                | "new line"
+                | "new paragraph"
+                | "scratch that"
+                | "undo that"
+                | "bullet point"
+        )
+}
+
+fn allowed(d: &Dictionary, x: &str, y: &str) -> bool {
+    safe_phrase(x)
+        && safe_phrase(y)
+        && !d.rules.contains_key(&key(x))
+        && !d.rules.contains_key(&key(y))
+}
+
+pub fn suggest(old: &str, new: &str) -> Option<(String, String)> {
+    let (x, y) = changed(old, new)?;
+    let dictionary = active()?;
+    if !allowed(&dictionary, &x, &y) || crate::personal::rules().conflicts(&x, &y) {
+        return None;
+    }
+    Some((x, y))
+}
+
+fn replace_if_current(
+    path: &Path,
+    expected: &str,
+    replacement: &str,
+) -> Result<Dictionary, String> {
+    use std::io::Write;
+    let parsed = Dictionary::parse(replacement)?;
+    let tmp = path.with_extension(format!("learn-{}.tmp", std::process::id()));
+    let mut file = std::fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&tmp)
+        .map_err(|_| "Cannot prepare dictionary update")?;
+    let written = file
+        .write_all(replacement.as_bytes())
+        .and_then(|_| file.sync_all());
+    drop(file);
+    let result = (|| {
+        written.map_err(|_| "Cannot write dictionary update")?;
+        if std::fs::read_to_string(path).map_err(|_| "Cannot verify dictionary")? != expected {
+            return Err("Dictionary changed. Reload it before making another change.".to_string());
+        }
+        std::fs::rename(&tmp, path).map_err(|_| "Cannot replace dictionary")?;
+        Ok(parsed)
+    })();
+    if result.is_err() {
+        let _ = std::fs::remove_file(tmp);
+    }
+    result
+}
+
+fn prepare(before: String, x: &str, y: &str) -> Result<Undo, String> {
+    let d = Dictionary::parse(&before)?;
+    if !allowed(&d, x, y) {
+        return Err("This correction conflicts with an existing rule or protected phrase.".into());
+    }
+    let mut json: Value = serde_json::from_str(before.trim_start_matches('\u{feff}'))
         .map_err(|_| "Check dictionary.json")?;
     json["corrections"]
         .as_array_mut()
         .ok_or("Missing corrections")?
         .push(serde_json::json!({"write":y,"mode":"always","seen":[x],"guess":[]}));
-    let updated = serde_json::to_string_pretty(&json).map_err(|_| "Cannot serialize")?;
-    Dictionary::parse(&updated)?;
-    let tmp = path.with_extension("new");
-    std::fs::write(&tmp, updated)
-        .and_then(|_| std::fs::rename(&tmp, path))
-        .map_err(|_| "Cannot save dictionary")?;
-    load(path)
+    let after = serde_json::to_string_pretty(&json).map_err(|_| "Cannot serialize")?;
+    let new = Dictionary::parse(&after)?;
+    if d.rules.iter().any(|(k, v)| {
+        new.rules
+            .get(k)
+            .is_none_or(|r| r.write != v.write || r.near != v.near)
+    }) {
+        return Err("This correction would overwrite another dictionary entry.".into());
+    }
+    Ok(Undo { before, after })
+}
+
+pub fn learn(path: &Path, x: &str, y: &str) -> Result<Undo, String> {
+    let before = std::fs::read_to_string(path).map_err(|_| "Cannot read dictionary")?;
+    let undo = prepare(before, x, y)?;
+    let active = ACTIVE.get().ok_or("Reload the dictionary first")?;
+    *active.write().unwrap() = replace_if_current(path, &undo.before, &undo.after)?;
+    Ok(undo)
+}
+
+impl Undo {
+    pub fn restore(&self, path: &Path) -> Result<(), String> {
+        let active = ACTIVE.get().ok_or("Reload the dictionary first")?;
+        *active.write().unwrap() = replace_if_current(path, &self.after, &self.before)?;
+        Ok(())
+    }
+}
+
+#[test]
+fn learning_guards_and_rollback() {
+    let original = include_str!("../evals/dictionary.example.json");
+    for bad in [
+        "press enter",
+        "New line",
+        "bullet point",
+        "scratch that",
+        "undo that",
+        "new paragraph",
+        "code 42",
+        "orbit desk",
+        "a@host",
+        "https://example.org",
+    ] {
+        assert!(
+            prepare(original.into(), bad, "ExampleName").is_err(),
+            "{bad}"
+        );
+    }
+    let edit = prepare(original.into(), "lunar dock", "LunarDock").unwrap();
+    let root = std::env::temp_dir().join(format!("tinywispr-review-{}", std::process::id()));
+    std::fs::create_dir(&root).unwrap();
+    let file = root.join("dictionary.json");
+    std::fs::write(&file, original).unwrap();
+    let d = replace_if_current(&file, &edit.before, &edit.after).unwrap();
+    assert_eq!(d.rules["lunar dock"].write, "LunarDock");
+    replace_if_current(&file, &edit.after, &edit.before).unwrap();
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), original);
+    let external = format!("{original}\n");
+    std::fs::write(&file, &external).unwrap();
+    assert!(replace_if_current(&file, &edit.after, &edit.before).is_err());
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), external);
+    std::fs::remove_file(file).unwrap();
+    std::fs::remove_dir(root).unwrap();
 }
 fn bare(s: &str) -> &str {
     s.trim_matches(|c: char| !c.is_alphanumeric())

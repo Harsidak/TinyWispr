@@ -41,8 +41,9 @@ function button(label,handler){let b=document.createElement('button');b.textCont
 async function historyList(){
  if(loading)return;loading=true;
  try{
- let {items,revision:r,durable}=await call('history');revision=r;
+ let {items,revision:r,durable,undoLearn}=await call('history');revision=r;
  $('summary').textContent=!items.length?'No dictations yet. Your next dictation will appear here.':durable?'Your last 50 dictations are encrypted on this PC.':'History is in memory only.';
+ $('undoLearn').hidden=!undoLearn;
  $('clear').disabled=!items.length;
  $('entries').replaceChildren(...items.map((text,index)=>{
  let a=document.createElement('article'),ref={index,rev:r};a.textContent=text;
@@ -51,6 +52,11 @@ async function historyList(){
  }))
  }finally{loading=false}
 }
+$('undoLearn').onclick=async()=>{
+ await call('undoLearn');
+ $('undoLearn').hidden=true;
+ say('Dictionary addition undone. Your history correction is unchanged.')
+};
 $('clear').onclick=()=>ask({rev:revision});
 $('cancel').onclick=()=>$('modal').close();
 function ask(ref,text){
@@ -77,6 +83,7 @@ function ask(ref,text){
 let wordsLoaded=false;
 for(let op of ['dictionary','reload','saveWords'])$(op).onclick=async()=>{
  await call(op,op==='saveWords'?{text:$('rules').value}:{});
+ if(op==='reload')$('undoLearn').hidden=true;
  if(op!=='dictionary')say(op==='reload'?'Dictionary reloaded':'Words and snippets saved')
 };
 window.navigateTo=async name=>{

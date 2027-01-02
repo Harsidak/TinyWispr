@@ -53,3 +53,9 @@ For context-sensitive corrections, see the [JSON example](../evals/dictionary.ex
 The default folder is `%LOCALAPPDATA%\Programs\TinyWispr`. Audio is processed in memory. The last 50 dictations and personal rules use Windows DPAPI for the current user. Settings, the JSON dictionary and trial scores are plain files. Programs running under the same Windows account may access them.
 
 Use Clear history to remove saved entries. Quit first when upgrading or uninstalling. Uninstall leaves personal data in place. Review the remaining folder before deleting anything. WebView2 maintains a separate Windows profile. TinyWispr itself sends no telemetry and requires no transcription service.
+
+### Review a correction
+
+Choose History, then Correct. Save the edited text. If a short eligible word change appears, review the proposed mapping. Leave the checkbox empty to correct only this history entry. Checking it also adds an always-on rule to the local plain-text dictionary. Avoid sensitive content.
+
+Use **Undo last dictionary addition** in History to reverse the most recent learned mapping without reverting the corrected history text. Undo lasts for this app session until another addition or a manual dictionary reload. If the file has changed externally, the app refuses to restore an older copy. Clearing history leaves separately approved dictionary entries in place.
