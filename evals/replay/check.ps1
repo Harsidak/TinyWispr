@@ -11,6 +11,8 @@ function Invoke-EvalCheck([int]$Expected, [string[]]$Arguments) {
 try {
     $core = Invoke-EvalCheck 0 @('evals/replay/core.json')
     if ($core.overall.passed -lt 39 -or $core.overall.unexpected_enters -ne 0 -or $null -ne $core.overall.raw_wer_percent) { throw 'Fixture regression' }
+    $extended = Invoke-EvalCheck 0 @('evals/replay/extended.json')
+    if ($extended.overall.passed -ne 129 -or $extended.overall.names -ne 48) { throw 'Extended suite regression' }
     $before = Join-Path $folder 'before.json'
     $after = Join-Path $folder 'after.json'
     $inputFile = Join-Path $folder 'case.json'
