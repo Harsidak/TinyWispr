@@ -176,3 +176,167 @@ pub fn run() -> Result<bool, String> {
         Ok(pass)
     }
 }
+
+// End-to-end desktop smoke test. Restrict every write to the exact scratch
+// document and the same native editor. Never send a global keystroke.
+unsafe fn text_of_editor(h: HWND) -> Option<String> {
+    let mut text = [0u16; 256];
+    let mut n = 0;
+    if SendMessageTimeoutW(
+        h,
+        WM_GETTEXT,
+        WPARAM(text.len()),
+        LPARAM(text.as_mut_ptr() as isize),
+        SMTO_ABORTIFHUNG,
+        500,
+        Some(&mut n),
+    )
+    .0 == 0
+        || n >= text.len()
+    {
+        return None;
+    }
+    Some(String::from_utf16_lossy(&text[..n]))
+}
+unsafe fn class_of(h: HWND) -> String {
+    let mut name = [0u16; 120];
+    let n = GetClassNameW(h, &mut name);
+    String::from_utf16_lossy(&name[..n as usize]).to_ascii_lowercase()
+}
+unsafe fn notepad_probe(token: &str) -> Result<Probe, String> {
+    let deadline = Instant::now() + Duration::from_secs(25);
+    let (tx, _rx) = mpsc::channel();
+    let target = loop {
+        if let Some(t) = delivery::Target::read() {
+            let class = class_of(t.focus);
+            if class_of(t.window) == "notepad"
+                && read(t.window).contains(token)
+                && (class == "edit" || class.starts_with("richedit"))
+                && text_of_editor(t.focus).as_deref() == Some(token)
+            {
+                break t;
+            }
+        }
+        if Instant::now() >= deadline {
+            return Err("No focused scratch document. Check the Notepad test window.".into());
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    let focus = target.focus;
+    if !delivery::check(&tx, 1, true, target)
+        .recv_timeout(Duration::from_millis(500))
+        .unwrap_or(false)
+    {
+        return Err("Notepad preflight refused".into());
+    }
+    let before = GetClipboardSequenceNumber();
+    // The caret may be at either edge after the document loads. Select the
+    // full known marker, then reacquire the target after selection changes.
+    if text_of_editor(focus).as_deref() != Some(token) {
+        return Err("scratch document changed".into());
+    }
+    SendMessageTimeoutW(
+        focus,
+        0xb1,
+        WPARAM(0),
+        LPARAM(token.len() as isize),
+        SMTO_ABORTIFHUNG,
+        500,
+        None,
+    );
+    let mut sel = 0usize;
+    SendMessageTimeoutW(
+        focus,
+        0xb0,
+        WPARAM(0),
+        LPARAM(0),
+        SMTO_ABORTIFHUNG,
+        500,
+        Some(&mut sel),
+    );
+    let current = delivery::Target::read()
+        .filter(|t| t.same(target))
+        .ok_or("Notepad focus changed")?;
+    if sel != token.len() << 16
+        || text_of_editor(focus).as_deref() != Some(token)
+        || !read(target.window).contains(token)
+    {
+        return Err("scratch selection changed".into());
+    }
+    let payload = "TinyWispr • test 42";
+    let start = Instant::now();
+    let outcome = delivery::insert(current, payload);
+    let document_ok = text_of_editor(focus).as_deref() == Some(payload);
+    let elapsed_us = start.elapsed().as_micros();
+    let guard_ok = !matches!(outcome, delivery::Outcome::Failed);
+    if document_ok
+        && delivery::Target::read().is_some_and(|t| t.same(target))
+        && read(target.window).contains(token)
+    {
+        SendMessageTimeoutW(
+            focus,
+            WM_UNDO,
+            WPARAM(0),
+            LPARAM(0),
+            SMTO_ABORTIFHUNG,
+            500,
+            None,
+        );
+    }
+    let restored = text_of_editor(focus).as_deref() == Some(token);
+    let clipboard_ok = before == GetClipboardSequenceNumber();
+    if restored
+        && delivery::Target::read().is_some_and(|t| t.same(target))
+        && read(target.window).contains(token)
+    {
+        PostMessageW(target.window, WM_CLOSE, WPARAM(0), LPARAM(0))
+            .map_err(|_| "cannot close test document")?;
+    }
+    Ok(Probe {
+        id: "Notepad-replace-undo".into(),
+        group: "Notepad".into(),
+        passed: guard_ok && document_ok && restored && clipboard_ok,
+        document_ok: document_ok && restored,
+        guard_ok,
+        clipboard_ok,
+        elapsed_us,
+    })
+}
+pub fn notepad() -> Result<bool, String> {
+    use std::io::Write;
+    if unsafe { FindWindowW(w!("Notepad"), None) }.0 != 0 {
+        return Err("Notepad is already open. Leave the existing window untouched.".into());
+    }
+    let token = format!(
+        "TinyWisprProbe-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    );
+    let path = std::env::temp_dir().join(format!("{token}.txt"));
+    let mut file = fs::File::create_new(&path).map_err(|_| "cannot create scratch file")?;
+    file.write_all(token.as_bytes())
+        .map_err(|_| "scratch write failed")?;
+    drop(file);
+    let exe = std::path::PathBuf::from(
+        std::env::var_os("SystemRoot").ok_or("Windows directory unavailable")?,
+    )
+    .join("System32/notepad.exe");
+    let result = std::process::Command::new(exe)
+        .arg(&path)
+        .spawn()
+        .map_err(|_| String::from("Notepad unavailable"))
+        .and_then(|_child| unsafe { notepad_probe(&token) });
+    if fs::read(&path).ok().as_deref() == Some(token.as_bytes()) {
+        let _ = fs::remove_file(&path);
+    }
+    let probe = result?;
+    let passed = probe.passed;
+    println!(
+        "{}",
+        serde_json::json!({"schema":"windows-1","cases":[probe]})
+    );
+    Ok(passed)
+}
